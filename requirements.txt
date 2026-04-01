@@ -1,0 +1,6 @@
+flask
+flask-sqlalchemy
+pdfplumber
+pandas
+openpyxl
+gunicorn

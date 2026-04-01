@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Điều phối NI VINA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        #pdfModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 1000; }
+        .modal-inner { position: relative; margin: auto; width: 95%; height: 90%; background: white; top: 5%; overflow-y: auto; }
+        canvas { width: 100%; height: auto; display: block; margin: 0 auto; }
+        /* Fix lỗi khuất menu select */
+        select { appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.2rem center; background-size: 0.8em; padding-right: 1.2rem; }
+        .filter-input { border: 1px solid #ddd; padding: 2px 4px; border-radius: 4px; color: #333; width: 100%; font-weight: normal; font-size: 10px; }
+    </style>
+</head>
+<body class="bg-slate-100 p-2 md:p-4 text-xs md:text-sm">
+    <div class="max-w-[1800px] mx-auto">
+        <!-- TỔNG HỢP CON SỐ -->
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4 text-center">
+            <div class="bg-white p-2 rounded shadow border-l-4 border-blue-600">
+                <div class="text-[10px] text-gray-400">TỔNG ĐƠN ĐANG LỌC</div>
+                <div id="count-total" class="text-xl font-bold">0</div>
+            </div>
+            <div class="bg-white p-2 rounded shadow border-l-4 border-orange-500">
+                <div class="text-[10px] text-gray-400 uppercase">VIETCHEM</div>
+                <div id="count-vietchem" class="text-xl font-bold text-orange-600">0</div>
+            </div>
+            <div class="bg-white p-2 rounded shadow border-l-4 border-green-500">
+                <div class="text-[10px] text-gray-400 uppercase">KHO HP</div>
+                <div id="count-hp" class="text-xl font-bold text-green-600">0</div>
+            </div>
+            <div class="bg-white p-2 rounded shadow border-l-4 border-purple-500">
+                <div class="text-[10px] text-gray-400 uppercase">KHO HY</div>
+                <div id="count-hy" class="text-xl font-bold text-purple-600">0</div>
+            </div>
+            <div class="bg-white p-2 rounded shadow border-l-4 border-red-500">
+                <div class="text-[10px] text-gray-400 uppercase">HCM WH</div>
+                <div id="count-hcm" class="text-xl font-bold text-red-600">0</div>
+            </div>
+        </div>
+
+        <!-- THANH CÔNG CỤ -->
+        <div class="bg-white p-3 rounded shadow mb-4 flex flex-col md:flex-row gap-4 items-center">
+            <div class="flex gap-2 flex-1 italic">
+                <input type="file" id="pdfFile" class="border p-1 text-[11px] w-full" multiple>
+                <button onclick="upload()" class="bg-blue-800 text-white px-4 py-1 rounded font-bold shrink-0">TẢI LÊN</button>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="resetFilters()" class="text-blue-600 underline text-xs">Xóa tất cả bộ lọc</button>
+                <a href="/export" class="bg-green-700 text-white px-6 py-2 rounded font-bold hover:bg-green-800 flex items-center gap-2 text-sm">📊 XUẤT EXCEL</a>
+            </div>
+        </div>
+
+        <!-- BẢNG ĐIỀU PHỐI -->
+        <div class="bg-white rounded shadow overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-blue-800 text-white whitespace-nowrap">
+                    <!-- Hàng Tiêu Đề -->
+                    <tr>
+                        <th class="p-2 border text-center">Ngày ĐP</th>
+                        <th class="p-2 border text-center">STT</th>
+                        <th class="p-2 border text-center">Kho hàng</th>
+                        <th class="p-2 border text-center">Xem</th>
+                        <th class="p-2 border">Số đơn</th>
+                        <th class="p-2 border">Khách hàng & Địa chỉ</th>
+                        <th class="p-2 border">Tổng hàng</th>
+                        <th class="p-2 border">Vận chuyển</th>
+                        <th class="p-2 border">Trạng thái</th>
+                        <th class="p-2 border">Ghi chú</th>
+                        <th class="p-2 border text-red-400 text-center">Xóa</th>
+                    </tr>
+                    <!-- HÀNG BỘ LỌC TẠI CỘT -->
+                    <tr class="bg-blue-900">
+                        <th class="p-1 border"><input type="text" id="f-date" onkeyup="applyFilters()" placeholder="Lọc ngày..." class="filter-input"></th>
+                        <th class="p-1 border text-center text-[10px]">---</th>
+                        <th class="p-1 border">
+                            <select id="f-warehouse" onchange="applyFilters()" class="filter-input text-blue-900">
+                                <option value="">Tất cả</option><option value="VIETCHEM">VIETCHEM</option><option value="HP">HP</option><option value="HY">HY</option><option value="HCM WH">HCM WH</option>
+                            </select>
+                        </th>
+                        <th class="p-1 border text-center">---</th>
+                        <th class="p-1 border"><input type="text" id="f-orderno" onkeyup="applyFilters()" placeholder="Lọc số đơn..." class="filter-input"></th>
+                        <th class="p-1 border"><input type="text" id="f-customer" onkeyup="applyFilters()" placeholder="Lọc khách/địa chỉ..." class="filter-input"></th>
+                        <th class="p-1 border">---</th>
+                        <th class="p-1 border">---</th>
+                        <th class="p-1 border">
+                            <select id="f-status" onchange="applyFilters()" class="filter-input text-blue-900">
+                                <option value="">Tất cả</option><option value="Chờ xử lý">Chờ xử lý</option><option value="Đã xuất kho">Đã xuất kho</option><option value="Đang giao">Đang giao</option><option value="Đã giao">Đã giao</option>
+                            </select>
+                        </th>
+                        <th class="p-1 border">---</th>
+                        <th class="p-1 border">---</th>
+                    </tr>
+                </thead>
+                <tbody id="order-body">
+                    {% for o in orders %}
+                    <tr class="order-row border-b hover:bg-blue-50 {% if o.status == 'Đã giao' %}opacity-50 bg-gray-100{% endif %}" 
+                        data-date="{{ o.dispatch_date }}"
+                        data-warehouse="{{ o.warehouse }}"
+                        data-orderno="{{ o.order_no | lower }}"
+                        data-customer="{{ o.customer_name | lower }} {{ o.address | lower }}"
+                        data-status="{{ o.status }}">
+                        
+                        <td class="p-2 border text-center font-medium">{{ o.dispatch_date }}</td>
+                        <td class="p-2 border text-center font-bold text-gray-400 row-stt"></td>
+                        <td class="p-2 border text-center">
+                            <select onchange="update(this.getAttribute('data-id'), 'warehouse', this.value)" data-id="{{ o.id }}" class="border p-1 rounded font-bold text-orange-700 bg-orange-50 text-[10px]">
+                                <option>{{ o.warehouse }}</option>
+                                <option>VIETCHEM</option><option>HP</option><option>HY</option><option>HCM WH</option>
+                            </select>
+                        </td>
+                        <td class="p-2 border text-center">
+                            <button onclick="viewPDF('{{ o.pdf_file }}')" class="bg-orange-500 text-white px-2 py-1 rounded text-[10px] font-bold shadow">XEM</button>
+                        </td>
+                        <td class="p-2 border font-bold">{{ o.order_no }}</td>
+                        <td class="p-2 border">
+                            <div class="font-bold text-blue-800 uppercase leading-tight">{{ o.customer_name }}</div>
+                            <div class="text-[10px] text-gray-400 italic leading-tight">{{ o.address }}</div>
+                        </td>
+                        <td class="p-2 border font-bold text-red-600 text-[11px] whitespace-normal w-40">{{ o.items_summary }}</td>
+                        
+                        <!-- TÁCH CỘT VẬN CHUYỂN -->
+                        <td class="p-2 border">
+                            <select onchange="update(this.getAttribute('data-id'), 'delivery', this.value)" data-id="{{ o.id }}" class="border w-full p-1 rounded text-[11px]">
+                                <option>{{ o.delivery_type }}</option>
+                                <option>NV giao</option><option>GRAB</option><option>KH qua kho</option><option>NETPOST</option><option>TASETCO</option>
+                            </select>
+                        </td>
+                        
+                        <!-- TÁCH CỘT TRẠNG THÁI (CHỐNG KHUẤT) -->
+                        <td class="p-2 border min-w-[110px]">
+                            <select onchange="update(this.getAttribute('data-id'), 'status', this.value)" data-id="{{ o.id }}"
+                                    class="border w-full p-1 rounded text-[11px] font-bold
+                                    {% if o.status == 'Đã xuất kho' %}text-orange-600{% elif o.status == 'Đang giao' %}text-blue-600{% elif o.status == 'Đã giao' %}text-green-600{% endif %}">
+                                <option value="Chờ xử lý" {% if o.status == 'Chờ xử lý' %}selected{% endif %}>🟡 Chờ xử lý</option>
+                                <option value="Đã xuất kho" {% if o.status == 'Đã xuất kho' %}selected{% endif %}>📦 Đã xuất kho</option>
+                                <option value="Đang giao" {% if o.status == 'Đang giao' %}selected{% endif %}>🚚 Đang giao</option>
+                                <option value="Đã giao" {% if o.status == 'Đã giao' %}selected{% endif %}>✅ Đã giao</option>
+                            </select>
+                        </td>
+
+                        <td class="p-2 border"><textarea onchange="update('{{ o.id }}', 'notes', this.value)" class="border w-full h-12 p-1 text-[10px] leading-tight">{{ o.notes }}</textarea></td>
+                        <td class="p-2 border text-center"><button onclick="deleteOrder('{{ o.id }}')" class="text-red-400 hover:text-red-700 font-bold">X</button></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL XEM PDF -->
+    <div id="pdfModal"><div class="modal-inner p-2">
+        <div class="flex justify-between mb-2 font-bold text-sm"><span>CHI TIẾT ĐƠN HÀNG</span><button onclick="closeModal()" class="bg-red-600 text-white px-4 py-1 rounded">ĐÓNG [X]</button></div>
+        <canvas id="pdf-canvas" class="border"></canvas>
+    </div></div>
+
+    <script>
+        function upload() {
+            let files = document.getElementById('pdfFile').files; if(!files.length) return alert("Chọn file!");
+            let d = new FormData(); for(let f of files) d.append("file", f);
+            document.querySelector("button[onclick='upload()']").innerText = "ĐANG TẢI...";
+            fetch('/upload', {method:"POST", body:d}).then(() => location.reload());
+        }
+
+        function update(id, field, val) {
+            fetch('/update', {method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:id, [field]:val})})
+            .then(() => { applyFilters(); }); 
+        }
+
+        function deleteOrder(id) { if(confirm("Xóa đơn này?")) fetch('/delete/' + id, {method:"POST"}).then(() => location.reload()); }
+
+        // --- HÀM LỌC NÂNG CAO TỪNG CỘT ---
+        function applyFilters() {
+            let fDate = document.getElementById('f-date').value.toLowerCase();
+            let fWh = document.getElementById('f-warehouse').value;
+            let fOrder = document.getElementById('f-orderno').value.toLowerCase();
+            let fCust = document.getElementById('f-customer').value.toLowerCase();
+            let fStatus = document.getElementById('f-status').value;
+
+            let rows = document.querySelectorAll('.order-row');
+            let counts = { total: 0, vietchem: 0, hp: 0, hy: 0, hcm: 0 };
+            let idx = 1;
+
+            rows.forEach(row => {
+                let dDate = row.getAttribute('data-date').toLowerCase();
+                let dWh = row.getAttribute('data-warehouse');
+                let dOrder = row.getAttribute('data-orderno');
+                let dCust = row.getAttribute('data-customer');
+                let dStatus = row.getAttribute('data-status');
+
+                let match = dDate.includes(fDate) &&
+                            (fWh === "" || dWh === fWh) &&
+                            dOrder.includes(fOrder) &&
+                            dCust.includes(fCust) &&
+                            (fStatus === "" || dStatus === fStatus);
+
+                if (match) {
+                    row.style.display = "";
+                    row.querySelector('.row-stt').innerText = idx++;
+                    counts.total++;
+                } else {
+                    row.style.display = "none";
+                }
+
+                // Luôn tính tổng kho dựa trên dữ liệu gốc (hoặc bạn có thể chỉnh tính trên dữ liệu đang lọc)
+                if (dWh === "VIETCHEM") counts.vietchem++;
+                if (dWh === "HP") counts.hp++;
+                if (dWh === "HY") counts.hy++;
+                if (dWh === "HCM WH") counts.hcm++;
+            });
+
+            document.getElementById('count-total').innerText = counts.total;
+            document.getElementById('count-vietchem').innerText = counts.vietchem;
+            document.getElementById('count-hp').innerText = counts.hp;
+            document.getElementById('count-hy').innerText = counts.hy;
+            document.getElementById('count-hcm').innerText = counts.hcm;
+        }
+
+        function resetFilters() {
+            document.querySelectorAll('.filter-input').forEach(i => i.value = "");
+            applyFilters();
+        }
+
+        window.onload = applyFilters;
+
+        async function viewPDF(file) {
+            document.getElementById('pdfModal').style.display = "block";
+            const pdf = await pdfjsLib.getDocument("/uploads/" + file).promise;
+            const page = await pdf.getPage(1);
+            const canvas = document.getElementById('pdf-canvas');
+            const viewport = page.getViewport({ scale: 1.5 });
+            canvas.height = viewport.height; canvas.width = viewport.width;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+        }
+        function closeModal() { document.getElementById('pdfModal').style.display = "none"; }
+    </script>
+</body>
+</html>
